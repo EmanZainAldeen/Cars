@@ -6,6 +6,7 @@
 | Road / bridge / ramps | Unity primitives | Generated cubes using dirt and barrier materials. |
 | Player car | Unity primitives | Cubes and cylinders with Rigidbody and colliders. |
 | Trees / rocks / grass impression | Unity primitives | Generated cylinders and spheres. |
-| Water | Unity primitive cube | Transparent material animated by `WaterMovement.cs`. |
-| UI | Unity UI Text and Buttons | TextMeshPro is not required; built-in UI Text is used for compatibility. |
+| Water | Unity primitive cube and generated texture | Transparent material animated by `WaterMovement.cs`. |
+| UI | Unity UI Text and Buttons | Uses built-in Unity UI for Unity 2021 compatibility. |
 | Audio | Placeholder AudioSource objects | Clearly named slots for music, collect, and crash sounds. |
+| Rain | Unity Particle System | Triggered by `WeatherZone.cs`. |

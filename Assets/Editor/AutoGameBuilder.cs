@@ -3,6 +3,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 using System.IO;
 
 // Editor generator available from Tools > Generate Full Racing Game.
@@ -16,6 +17,7 @@ public class AutoGameBuilder : EditorWindow
     {
         Directory.CreateDirectory("Assets/Scenes"); Directory.CreateDirectory("Assets/GeneratedMaterials");
         CreateMaterials(); CreateMainMenu(); CreateGameScene();
+        EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/Scenes/MainMenu.unity", true), new EditorBuildSettingsScene("Assets/Scenes/GameScene.unity", true) };
         AssetDatabase.SaveAssets(); AssetDatabase.Refresh();
         Debug.Log("Generated MainMenu and GameScene. Open MainMenu and press Play.");
     }
@@ -32,13 +34,14 @@ public class AutoGameBuilder : EditorWindow
         var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (existing) return existing;
         var m = new Material(Shader.Find("Standard")); m.name = name; m.color = color;
-        if (name.Contains("Water")) { m.SetFloat("_Mode",3); m.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha); m.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); m.renderQueue=3000; }
+        if (name.Contains("Water")) { m.SetFloat("_Mode",3); m.SetInt("_SrcBlend",(int)UnityEngine.Rendering.BlendMode.SrcAlpha); m.SetInt("_DstBlend",(int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); m.SetInt("_ZWrite",0); m.EnableKeyword("_ALPHABLEND_ON"); m.renderQueue=3000; m.mainTexture = CreateWaterTexture(); }
         AssetDatabase.CreateAsset(m, path); return m;
     }
 
     static void CreateMainMenu()
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+        EnsureEventSystem();
         var canvas = Canvas("Main Menu Canvas"); var logic = new GameObject("MainMenuLogic").AddComponent<MainMenu>();
         Text("AZHAR RACING GAME", canvas.transform, 0, 120, 48);
         Button("PLAY", canvas.transform, 0, 20, logic.Play); Button("QUIT", canvas.transform, 0, -60, logic.Quit);
@@ -48,6 +51,7 @@ public class AutoGameBuilder : EditorWindow
     static void CreateGameScene()
     {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene);
+        EnsureEventSystem();
         RenderSettings.ambientLight = new Color(0.55f,0.58f,0.62f); RenderSettings.fogColor = new Color(0.55f,0.65f,0.75f);
         var sun = new GameObject("Sun"); var light = sun.AddComponent<Light>(); light.type = LightType.Directional; light.intensity = 1.1f; sun.transform.rotation = Quaternion.Euler(45,-35,0);
         var terrain = TerrainObj(); Water(); Track(); var player = Car(); Camera(player.transform); Gameplay(player.GetComponent<CarController>()); Weather(); Nature();
@@ -61,7 +65,7 @@ public class AutoGameBuilder : EditorWindow
         for(int y=0;y<513;y++) for(int x=0;x<513;x++){ float nx=x/512f, ny=y/512f; float valley=Mathf.Abs(nx-ny); h[y,x]=Mathf.Clamp01((Mathf.PerlinNoise(nx*5,ny*5)*0.55f+Mathf.PerlinNoise(nx*13,ny*13)*0.25f)-Mathf.Max(0,0.22f-valley)*2.2f); }
         td.SetHeights(0,0,h); go.transform.position = new Vector3(-250,0,-250); go.GetComponent<Terrain>().materialTemplate = grass; return go;
     }
-    static void Water(){ var w=GameObject.CreatePrimitive(PrimitiveType.Cube); w.name="Animated Valley Water"; w.transform.position=new Vector3(0,2,0); w.transform.localScale=new Vector3(420,0.1f,34); w.transform.rotation=Quaternion.Euler(0,45,0); w.GetComponent<Renderer>().sharedMaterial=water; w.AddComponent<WaterMovement>(); }
+    static void Water(){ var w=GameObject.CreatePrimitive(PrimitiveType.Cube); w.name="Animated Valley Water"; w.transform.position=new Vector3(0,2,0); w.transform.localScale=new Vector3(420,0.1f,34); w.transform.rotation=Quaternion.Euler(0,45,0); w.GetComponent<Renderer>().sharedMaterial=water; w.AddComponent<WaterMovement>(); Object.DestroyImmediate(w.GetComponent<Collider>()); }
     static void Track(){ for(int i=0;i<points.Length-1;i++) Segment(points[i],points[i+1],"Dirt Road",10,0.18f,dirt); Segment(new Vector3(-28,7,-28),new Vector3(28,7,28),"Bridge",13,1.2f,barrier); Segment(new Vector3(-55,4,-55),new Vector3(-28,7,-28),"Entry Ramp",12,0.5f,dirt); Segment(new Vector3(28,7,28),new Vector3(55,4,55),"Exit Ramp",12,0.5f,dirt); for(int i=0;i<points.Length;i+=2){ Barrier(points[i]+Vector3.right*8); Barrier(points[i]-Vector3.right*8);} }
     static void Segment(Vector3 a, Vector3 b, string n, float width, float height, Material m){ var g=GameObject.CreatePrimitive(PrimitiveType.Cube); g.name=n; Vector3 mid=(a+b)/2; float len=Vector3.Distance(a,b); g.transform.position=mid; g.transform.localScale=new Vector3(width,height,len); g.transform.rotation=Quaternion.LookRotation(b-a); g.GetComponent<Renderer>().sharedMaterial=m; }
     static void Barrier(Vector3 p){ var g=GameObject.CreatePrimitive(PrimitiveType.Cube); g.name="Side Barrier"; g.transform.position=p+Vector3.up*1; g.transform.localScale=new Vector3(2,2,10); g.GetComponent<Renderer>().sharedMaterial=barrier; }
@@ -74,6 +78,8 @@ public class AutoGameBuilder : EditorWindow
     static void Weather(){ var zone=TriggerBox("Rain Weather Trigger Zone",new Vector3(100,12,100),ColorMat("Zone",new Color(0,0,1,.2f))); zone.transform.localScale=new Vector3(80,25,80); var ps=new GameObject("Rain Particle System").AddComponent<ParticleSystem>(); ps.transform.position=new Vector3(100,35,100); var main=ps.main; main.startLifetime=2; main.startSpeed=25; main.maxParticles=2500; var em=ps.emission; em.rateOverTime=800; var shape=ps.shape; shape.shapeType=ParticleSystemShapeType.Box; shape.scale=new Vector3(80,1,80); var wz=zone.AddComponent<WeatherZone>(); wz.rain=ps; }
     static void Nature(){ for(int i=0;i<80;i++){ float x=Random.Range(-240,240), z=Random.Range(-240,240); if(Mathf.Abs(x-z)<35) continue; var trunk=GameObject.CreatePrimitive(PrimitiveType.Cylinder); trunk.name="Generated Tree"; trunk.transform.position=new Vector3(x,3,z); trunk.transform.localScale=new Vector3(.6f,3,.6f); trunk.GetComponent<Renderer>().sharedMaterial=barrier; var top=GameObject.CreatePrimitive(PrimitiveType.Sphere); top.transform.SetParent(trunk.transform); top.transform.localPosition=new Vector3(0,1,0); top.transform.localScale=Vector3.one*3; top.GetComponent<Renderer>().sharedMaterial=grass; } }
     static Canvas Canvas(string n){ var go=new GameObject(n); var c=go.AddComponent<Canvas>(); c.renderMode=RenderMode.ScreenSpaceOverlay; go.AddComponent<CanvasScaler>(); go.AddComponent<GraphicRaycaster>(); return c; }
-    static Text Text(string s, Transform parent, float x, float y, int size){ var go=new GameObject(s); go.transform.SetParent(parent); var t=go.AddComponent<Text>(); t.text=s; t.font=Resources.GetBuiltinResource<Font>("Arial.ttf"); t.fontSize=size; t.alignment=TextAnchor.MiddleCenter; t.color=Color.white; var r=t.GetComponent<RectTransform>(); r.sizeDelta=new Vector2(500,80); r.anchoredPosition=new Vector2(x,y); return t; }
-    static void Button(string s, Transform p, float x, float y, UnityEngine.Events.UnityAction action){ var g=new GameObject(s+" Button", typeof(RectTransform)); g.transform.SetParent(p); var img=g.AddComponent<Image>(); img.color=new Color(.1f,.1f,.1f,.8f); var b=g.AddComponent<Button>(); b.onClick.AddListener(action); var r=g.GetComponent<RectTransform>(); r.sizeDelta=new Vector2(220,55); r.anchoredPosition=new Vector2(x,y); Text(s,g.transform,0,0,28); }
+    static Text Text(string s, Transform parent, float x, float y, int size){ var go=new GameObject(s); go.transform.SetParent(parent, false); var t=go.AddComponent<Text>(); t.text=s; t.font=Resources.GetBuiltinResource<Font>("Arial.ttf"); t.fontSize=size; t.alignment=TextAnchor.MiddleCenter; t.color=Color.white; var r=t.GetComponent<RectTransform>(); r.sizeDelta=new Vector2(500,80); r.anchoredPosition=new Vector2(x,y); return t; }
+    static void Button(string s, Transform p, float x, float y, UnityEngine.Events.UnityAction action){ var g=new GameObject(s+" Button", typeof(RectTransform)); g.transform.SetParent(p, false); var img=g.AddComponent<Image>(); img.color=new Color(.1f,.1f,.1f,.8f); var b=g.AddComponent<Button>(); b.onClick.AddListener(action); var r=g.GetComponent<RectTransform>(); r.sizeDelta=new Vector2(220,55); r.anchoredPosition=new Vector2(x,y); Text(s,g.transform,0,0,28); }
+    static void EnsureEventSystem(){ if (Object.FindObjectOfType<EventSystem>()) return; var e = new GameObject("EventSystem"); e.AddComponent<EventSystem>(); e.AddComponent<StandaloneInputModule>(); }
+    static Texture2D CreateWaterTexture(){ string path="Assets/GeneratedMaterials/Generated_Water_Texture.png"; var existing=AssetDatabase.LoadAssetAtPath<Texture2D>(path); if(existing) return existing; var tex=new Texture2D(64,64); for(int y=0;y<64;y++) for(int x=0;x<64;x++){ float wave=Mathf.Sin((x+y)*0.35f)*0.08f; tex.SetPixel(x,y,new Color(0.05f+wave,0.32f+wave,0.75f,0.65f)); } tex.Apply(); File.WriteAllBytes(path, tex.EncodeToPNG()); AssetDatabase.ImportAsset(path); return AssetDatabase.LoadAssetAtPath<Texture2D>(path); }
 }

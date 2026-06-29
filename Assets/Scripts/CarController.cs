@@ -1,35 +1,50 @@
 using UnityEngine;
 
-// Simple Rigidbody car controller for a primitive-built car.
+// Simple Rigidbody car controller that uses the old Unity Input Manager.
 [RequireComponent(typeof(Rigidbody))]
 public class CarController : MonoBehaviour
 {
-    public float acceleration = 35f;
-    public float brakePower = 45f;
-    public float steering = 90f;
-    public float maxSpeed = 45f;
+    public float motorForce = 45f;
+    public float reverseForce = 28f;
+    public float brakeForce = 55f;
+    public float steeringSpeed = 95f;
+    public float maxSpeed = 38f;
     public float CurrentSpeedKmh { get; private set; }
-    Rigidbody rb;
 
-    void Awake()
+    private Rigidbody rb;
+
+    private void Awake()
     {
         rb = GetComponent<Rigidbody>();
         rb.mass = 1200f;
-        rb.drag = 0.4f;
-        rb.angularDrag = 2.5f;
-        rb.centerOfMass = new Vector3(0, -0.5f, 0);
+        rb.drag = 0.5f;
+        rb.angularDrag = 3f;
+        rb.centerOfMass = new Vector3(0f, -0.6f, 0f);
     }
 
-    void FixedUpdate()
+    private void FixedUpdate()
     {
         float vertical = Input.GetAxis("Vertical");
         float horizontal = Input.GetAxis("Horizontal");
+        bool braking = Input.GetKey(KeyCode.Space);
+
         CurrentSpeedKmh = rb.velocity.magnitude * 3.6f;
 
-        if (vertical > 0 && rb.velocity.magnitude < maxSpeed) rb.AddForce(transform.forward * vertical * acceleration, ForceMode.Acceleration);
-        if (vertical < 0) rb.AddForce(transform.forward * vertical * brakePower, ForceMode.Acceleration);
+        if (braking)
+        {
+            rb.AddForce(-rb.velocity.normalized * brakeForce, ForceMode.Acceleration);
+        }
+        else if (vertical > 0f && rb.velocity.magnitude < maxSpeed)
+        {
+            rb.AddForce(transform.forward * vertical * motorForce, ForceMode.Acceleration);
+        }
+        else if (vertical < 0f)
+        {
+            rb.AddForce(transform.forward * vertical * reverseForce, ForceMode.Acceleration);
+        }
 
-        float steerAmount = horizontal * steering * Time.fixedDeltaTime * Mathf.Clamp01(rb.velocity.magnitude / 3f + 0.25f);
-        rb.MoveRotation(rb.rotation * Quaternion.Euler(0, steerAmount, 0));
+        float speedFactor = Mathf.Clamp01(rb.velocity.magnitude / 8f);
+        float steer = horizontal * steeringSpeed * Time.fixedDeltaTime * (0.35f + speedFactor);
+        rb.MoveRotation(rb.rotation * Quaternion.Euler(0f, steer, 0f));
     }
 }
